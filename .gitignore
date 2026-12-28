@@ -46,6 +46,7 @@ log/
 .worktrees/
 .githooks/
 AGENTS.md
+CLAUDE.md
 .hanoff/
 .agent-plans/
 .plan/

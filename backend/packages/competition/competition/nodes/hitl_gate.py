@@ -13,26 +13,6 @@ logger = logging.getLogger(__name__)
 # Approval timeout in minutes (§5.2.5)
 DEFAULT_APPROVAL_TIMEOUT_MINUTES = 30
 
-# Intent parsing prompt (§5.2.3)
-INTENT_PARSE_PROMPT = """你是一个意图解析器。用户在审阅竞品分析报告后给出了反馈。
-请判断用户的意图，输出 JSON。
-
-用户反馈: "{comment}"
-
-可选动作:
-- "approve": 用户满意，可以发布
-- "replan": 用户认为数据不够，需要重新搜索
-- "reanalyze": 用户认为分析不对，需要重新分析
-- "rewrite": 用户认为报告表达需要修改
-
-输出格式:
-{{
-    "action": "replan" | "reanalyze" | "rewrite" | "approve",
-    "target_focus": ["维度1", "维度2"],
-    "reasoning": "一句话"
-}}"""
-
-
 def hitl_gate_node(state: dict) -> dict:
     """Graph node: present review package to user, wait for decision.
 
@@ -77,11 +57,9 @@ def hitl_gate_node(state: dict) -> dict:
 
 
 def parse_user_intent(comment: str) -> dict | None:
-    """Parse free-text user feedback into HitlDecision via LLM intent parsing.
+    """Parse free-text user feedback into HitlDecision.
 
-    §5.2.3: Lightweight LLM call to extract action + target_focus from natural language.
-    In production, calls the LLM with INTENT_PARSE_PROMPT.
-    For now, uses keyword-based heuristics as fallback.
+    §5.2.3: Keyword-based intent extraction of action + target_focus.
     """
     if not comment.strip():
         return None

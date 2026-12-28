@@ -19,7 +19,7 @@ import queue as _queue_mod
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -65,7 +65,7 @@ class AnalyzeRequest(BaseModel):
     query: str = Field(..., description="Natural language analysis request")
     target_products: list[str] = Field(default_factory=list, description="Products to compare. Optional — leave empty for AI auto-detection.")
     industry: str = Field(default="general", description="Industry selection: 'saas' | 'devtools' | 'ai' | 'database' | 'hardware' | 'gaming' | 'general'")
-    persona: str = Field(default="pm", description="'pm' | 'entrepreneur' | 'both'")
+    persona: Literal["pm", "entrepreneur"] = Field(default="pm", description="Analysis persona: 'pm' (product manager) or 'entrepreneur'.")
     uploaded_files: list[str] | None = Field(default=None, description="Sandbox paths of uploaded files")
     context_report: dict | None = Field(default=None, description="Previous report data to use as analysis context")
     budget_policy: dict | None = Field(default=None, description="Optional total_tokens and stage_tokens limits for this run")
@@ -645,6 +645,7 @@ def _serialize_snapshot_value(value):
         try:
             return value.isoformat()
         except Exception:
+            logger.debug("isoformat() failed for %r, falling back to str", value, exc_info=True)
             pass
     if isinstance(value, dict):
         return {str(key): _serialize_snapshot_value(item) for key, item in value.items()}
@@ -3285,7 +3286,7 @@ async def cancel_analysis(thread_id: str, fastapi_request: Request) -> dict:
             products=_store[thread_id].get("products", []),
         )
     except Exception:
-        pass
+        logger.warning("Failed to persist interrupted status for thread %s", thread_id, exc_info=True)
 
     # Notify every SSE client through the same monotonic/replayable path as
     # graph events.  The old code only wrote to the shared queue, so one tab
@@ -3460,7 +3461,7 @@ async def get_execution_trace(thread_id: str, fastapi_request: Request = None) -
     try:
         history_rows = _history_store.list_by_thread(thread_id)
     except Exception:
-        pass
+        logger.warning("Failed to load branch history for thread %s", thread_id, exc_info=True)
 
     version_actions = {row["version"]: row.get("action", "initial") for row in history_rows}
     exact_reports: dict[str, dict] = {}
@@ -3525,7 +3526,7 @@ async def get_execution_trace(thread_id: str, fastapi_request: Request = None) -
                     e = _dt.fromisoformat(end)
                     duration_ms = int((e - s).total_seconds() * 1000)
                 except Exception:
-                    pass
+                    logger.debug("Failed to parse phase timestamps start=%r end=%r", start, end, exc_info=True)
 
             phases.append(
                 PhaseTraceEntry(
@@ -3690,7 +3691,7 @@ async def update_sections(thread_id: str, body: SectionUpdateRequest, fastapi_re
             metrics=report_dict.get("metrics"),
         )
     except Exception:
-        pass
+        logger.warning("Failed to persist human edit for thread %s", thread_id, exc_info=True)
 
     # Human edits are immutable report revisions, so the previous version can
     # still be opened and compared after the current report is changed.
@@ -4488,7 +4489,7 @@ async def current_user(fastapi_request: Request):
                 if row:
                     email = row[0]
         except Exception:
-            pass
+            logger.debug("Failed to look up email for user %s", user_id, exc_info=True)
 
     config_mode = "db"
     try:
@@ -4496,7 +4497,7 @@ async def current_user(fastapi_request: Request):
 
         config_mode = "file" if is_file_mode() else "db"
     except Exception:
-        pass
+        logger.debug("Failed to detect config_mode, defaulting to 'db'", exc_info=True)
 
     return {
         "user_id": user_id,
@@ -5558,7 +5559,7 @@ def _finalize_cancelled(thread_id: str) -> None:
             conn=conn,
         )
     except Exception:
-        pass
+        logger.warning("Failed to persist interrupted status for thread %s", thread_id, exc_info=True)
     finally:
         if conn is not None:
             conn.close()

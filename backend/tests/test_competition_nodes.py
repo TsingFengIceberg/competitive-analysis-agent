@@ -7,6 +7,7 @@ Does NOT test SubagentExecutor integration (requires full DF runtime).
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 from competition.nodes.collector import (
     _build_collector_task,
@@ -506,10 +507,22 @@ class TestG2MultiSourceConsistency:
 
 class TestG3DataFreshness:
     def test_recent_data_no_gap(self):
+        # Use a timestamp relative to now() so the test doesn't expire over time.
+        # Original hardcoded date 2026-05-23 started failing once it crossed the
+        # 180-day freshness threshold on 2026-11-19.
+        recent_ts = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
         gaps = check_data_freshness([
-            {"id": "dp-1", "label": "X", "collected_at": "2026-05-23T00:00:00Z"},
+            {"id": "dp-1", "label": "X", "collected_at": recent_ts},
         ], max_age_days=180)
         assert len(gaps) == 0
+
+    def test_old_data_triggers_gap(self):
+        old_ts = (datetime.now(UTC) - timedelta(days=200)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        gaps = check_data_freshness([
+            {"id": "dp-2", "label": "Old", "collected_at": old_ts},
+        ], max_age_days=180)
+        assert len(gaps) == 1
+        assert gaps[0]["type"] == "outdated"
 
     def test_strict_policy_requires_independent_domains(self):
         gaps = check_brief_evidence_policy(

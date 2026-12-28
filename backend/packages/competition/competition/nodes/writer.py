@@ -1861,38 +1861,3 @@ def _apply_narrative_generation(
         _WriterTaskResult("narrative", "narrative", 0, None, "success" if patch else "fallback", patch, tokens),
         {str(key) for key in traceability},
     )
-
-
-def _generate_whatif(comment: str, analysis: dict, products: list[str], persona: str) -> str:
-    """Generate what-if analysis via LLM based on user's assumption + existing data.
-
-    Only runs when the user submits a what-if via HITL rewrite. Does NOT re-run
-    Collector or Analyst — works from existing analysis_result.
-    """
-    from competition.executor import execute_agent
-
-    matrix = analysis.get("comparison_matrix", {})
-    swot = analysis.get("swot", {})
-    trends = analysis.get("trends", [])
-    forecast = analysis.get("forecast")
-
-    context = f"""现有竞品分析数据:
-
-对比矩阵: {matrix.get("summary", "")}
-产品: {", ".join(products)}
-SWOT: {str(swot)[:800]}
-趋势: {str(trends)[:400]}
-预测: {str(forecast)[:400]}"""
-
-    prompt = f"""你是竞品分析推演专家。基于现有竞品分析数据，对用户的假设条件进行推演。
-
-现有数据摘要:
-{context}
-
-请基于以上数据，对以下假设做出 150-300 字的推演分析，直接输出推演文本：
-假设: {comment}"""
-
-    result, _tokens = execute_agent(prompt, comment, temperature=0.7, max_tokens=600, agent_name="Writer")
-    if result:
-        return result.strip()
-    return f"基于现有数据，无法对「{comment}」做出可靠推演。请尝试更具体的假设条件。"
